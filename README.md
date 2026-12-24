@@ -38,7 +38,7 @@ For working on it, one processor is enough:
         cmake --build build/arm64 -j --target amp-mac line-test
         build/arm64/line-test     # the sound code, without any sound device
 
-Releases are built by GitHub Actions (.github/workflows/release.yml): push a tag like `v2026.12.24` 
+Releases are built by GitHub Actions (.github/workflows/release.yml): push a tag like `v2026.12.27` 
 and the release is published. "Run workflow" builds and tests without releasing.
 
 `AMP_SOUND=OFF` in the environment keeps it from opening any sound device, for tests.

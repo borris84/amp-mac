@@ -2,7 +2,7 @@
 # release with amp-mac.zip. The name doesn't change, so 
 # https://github.com/borris84/amp-mac/releases/latest/download/amp-mac.zip is always the newest.
 #
-# Push a tag like v2026.12.24 to release; "Run workflow" builds (and tests) without 
+# Push a tag like v2026.12.27 to release; "Run workflow" builds (and tests) without 
 # releasing.
 name: release
 
