@@ -1,0 +1,69 @@
+# Builds Ampersand for the Mac (Apple silicon and Intel in one app) and publishes a GitHub
+# release with amp-mac.zip. The name doesn't change, so 
+# https://github.com/borris84/amp-mac/releases/latest/download/amp-mac.zip is always the newest.
+#
+# Push a tag like v2026.12.24 to release; "Run workflow" builds (and tests) without 
+# releasing.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Version
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          [ "$GITHUB_REF_TYPE" = tag ] || VERSION=0.0.${GITHUB_RUN_NUMBER}
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build
+        run: |
+          clang --version
+          scripts/build-app.sh $VERSION
+
+      - name: Test the sound code
+        run: |
+          cmake --build build/release-arm64 --target line-test
+          build/release-arm64/line-test
+
+      - name: Test (it starts, its web page answers, and it speaks)
+        run: |
+          scripts/smoke-test.sh dist/Ampersand.app arm64
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then 
+            scripts/smoke-test.sh dist/Ampersand.app x86_64
+          else
+            echo "::warning::No Rosetta here: the Intel half wasn't tested"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amp-mac
+          path: dist/amp-mac.zip
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          shasum -a 256 amp-mac.zip > SHA256SUMS
+          URL=https://github.com/$GITHUB_REPOSITORY
+          cat > notes.md <<NOTES
+          Ampersand for the Mac (macOS 13.3 or later, Apple silicon and Intel): [amp-mac.zip]($URL/releases/download/$GITHUB_REF_NAME/amp-mac.zip)
+
+          Open the zip and move Ampersand to your Applications folder. It isn't signed with an Apple developer certificate, so the first time macOS won't open it until you choose Open Anyway in System Settings > Privacy & Security. The README.txt in the zip and the [user guide]($URL/blob/main/docs/user.md#opening-it-the-first-time) have the steps.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md amp-mac.zip SHA256SUMS
