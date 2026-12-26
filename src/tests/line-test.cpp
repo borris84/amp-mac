@@ -190,6 +190,48 @@ static void ringTest() {
     CHECK(ring.available() == 0);
 }
 
+struct TestClock : StdClock2 {
+    uint32_t now = 1000;
+    uint32_t time() const { return now; }
+};
+
+/** When the devices are open */
+static void wantedTest(Log& log, MessageConsumer& nothing) {
+    printf("--- when the devices are needed\n");
+    setenv("AMP_SOUND", "OFF", 1);
+    TestClock clock;
+    LineRadioMac& l = *new LineRadioMac(log, clock, nothing, 2, 1, 10, 0, 31, 1);
+    bool connected = false;
+    l.setConnectedCheck([&connected]() { return connected; });
+    auto is = [&l](bool in, bool out) { 
+        l.run2(); 
+        return l.isInputWanted() == in && l.isOutputWanted() == out; 
+    };
+    CHECK(is(false, false));
+    connected = true;
+    CHECK(is(true, true));
+    clock.now += 60000;
+    CHECK(is(true, true));
+    connected = false;
+    clock.now += 4900;
+    CHECK(is(true, true));
+    clock.now += 200;
+    CHECK(is(false, false));
+    // The PTT with nothing connected
+    l._cosActive = true;
+    CHECK(is(true, true));
+    l._cosActive = false;
+    clock.now += 5100;
+    CHECK(is(false, false));
+    // Only something to hear: the microphone stays closed
+    int16_t p[960] = { 0 };
+    l._playPCM48k(p, 960);
+    CHECK(is(false, true));
+    clock.now += 5100;
+    CHECK(is(false, false));
+    l.setConnectedCheck(nullptr);
+}
+
 int main() {
     Log log;
     StdClock2 clock;
@@ -200,6 +242,7 @@ int main() {
     dispatch_sync(l._queue, ^{ l._closeInput(); l._closeOutput(); });
     dispatch_suspend(l._queue);
     ringTest();
+    wantedTest(log, nothing);
     captureTest(l, 48000, 1, 512);
     captureTest(l, 96000, 6, 512);
     captureTest(l, 44100, 2, 471);

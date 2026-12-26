@@ -156,6 +156,16 @@ std::string soundOutputName() {
     return r ? r->getOutputName() : std::string();
 }
 
+bool soundInputWanted() {
+    LineRadioMac* r = radio.load();
+    return r && r->isInputWanted();
+}
+
+bool soundOutputWanted() {
+    LineRadioMac* r = radio.load();
+    return r && r->isOutputWanted();
+}
+
 std::string defaultFolder() {
     const char* home = getenv("HOME");
     return string(home ? home : ".") + "/Library/Application Support/Ampersand";
@@ -353,6 +363,8 @@ void runProgram(const Options& options) {
     // Which courtesy tone plays depends on whether anything is linked
     radio2.setLinkCounter([&bridge10]() { return bridge10.getCallCount(LINE_ID_IAX); });
     radio2.setListenerCounter([&bridge10]() { return bridge10.getListenerCount(LINE_ID_IAX); });
+    // The devices are only open while they are needed
+    radio2.setConnectedCheck([&bridge10]() { return bridge10.getCallCount(LINE_ID_IAX) > 0; });
     radio.store(&radio2);
     // The microphone is opened when the user has allowed it
     int microphoneSeen = 0;

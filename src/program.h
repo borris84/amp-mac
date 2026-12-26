@@ -40,6 +40,9 @@ void setMicrophonePermission(bool allowed);
 /** The devices in use, or empty */
 std::string soundInputName();
 std::string soundOutputName();
+/** They are closed while they aren't needed (nothing connected) */
+bool soundInputWanted();
+bool soundOutputWanted();
 const char* programVersion();
 /** Where the settings are kept, unless --config says otherwise */
 std::string defaultFolder();

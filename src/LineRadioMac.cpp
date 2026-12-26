@@ -35,6 +35,9 @@ static const unsigned PLAY_START = BLOCK_SIZE_48K * 3;
 // With more than this waiting (300 ms; the sound device's clock is a bit slow, or it was away)
 // it is cut down to what it starts with
 static const unsigned PLAY_MOST = BLOCK_SIZE_48K * 15;
+// The devices stay open for this long after they were last needed, so that they aren't 
+// opened again for each press of the PTT
+static const uint32_t KEEP_OPEN_MS = 5000;
 // The converter has had all that there is for now
 static const OSStatus NO_MORE = 'more';
 
@@ -146,7 +149,39 @@ string LineRadioMac::getOutputName() {
 
 // ===== Main thread ===========================================================
 
+void LineRadioMac::_updateWanted() {
+
+    const uint32_t now = _clock.time();
+    const bool inUse = _cosActive || (_connected && _connected());
+    if (_played && now - _playedMs >= KEEP_OPEN_MS)
+        _played = false;
+
+    // (the output with the PTT too: a courtesy tone or the parrot comes after it)
+    bool in = _inputWanted.load(), out = _outputWanted.load();
+    if (inUse) {
+        _inputNeededMs = _outputNeededMs = now;
+        in = out = true;
+    }
+    else {
+        if (in && now - _inputNeededMs >= KEEP_OPEN_MS)
+            in = false;
+        if (_played)
+            out = true;
+        else if (out && now - _outputNeededMs >= KEEP_OPEN_MS)
+            out = false;
+    }
+    if (in == _inputWanted.load() && out == _outputWanted.load())
+        return;
+    // (part of a block can be left from the last time)
+    if (in && !_inputWanted.load())
+        _captured.skip(_captured.available());
+    _inputWanted.store(in);
+    _outputWanted.store(out);
+    dispatch_async(_queue, ^{ _check(); });
+}
+
 bool LineRadioMac::run2() {
+    _updateWanted();
     // LineRadio gets all that is captured (the COS decides what is sent on), just as 
     // with the USB interface on Linux.
     int16_t block[BLOCK_SIZE_48K];
@@ -159,6 +194,9 @@ bool LineRadioMac::run2() {
 }
 
 LineRadio::PlayStatus LineRadioMac::_playPCM48k(int16_t* pcm48k_2, unsigned blockSize) {  
+    _playedMs = _clock.time();
+    _played = true;
+    _updateWanted();
     // (full only when there is no device that plays it: it is lost then)
     _toPlay.write(pcm48k_2, blockSize);
     return PlayStatus::STATUS_OK;
@@ -183,8 +221,16 @@ void LineRadioMac::_check() {
     if (_off)
         return;
 
-    const AudioDeviceID out = defaultDevice(DEFAULT_OUTPUT);
-    if (_output) {
+    const bool wantOutput = _outputWanted.load(), wantInput = _inputWanted.load();
+    const AudioDeviceID out = wantOutput ? defaultDevice(DEFAULT_OUTPUT) : kAudioObjectUnknown;
+    if (!wantOutput) {
+        if (_output) {
+            _closeOutput();
+            _log.info("Sound output closed");
+        }
+        _outputIdle = true;
+    }
+    else if (_output) {
         const uint32_t calls = _outputCalls.load();
         // (a device can take a moment to start; after that it calls many times a second)
         _outputStalls = calls == _outputCallsSeen ? _outputStalls + 1 : 0;
@@ -192,14 +238,20 @@ void LineRadioMac::_check() {
         if (out != _outputDevice || _outputStalls > 5)
             _closeOutput();
     }
-    if (!_output) {
+    if (wantOutput && !_output) {
+        _keepStart = _outputIdle;
+        _outputIdle = false;
         if (out == kAudioObjectUnknown)
             _problem(_outputProblem, "There is no sound output device");
         else if (_openOutput(out))
             _outputProblem.clear();
     }
 
-    if (!_micAllowed)
+    if (!wantInput && _input) {
+        _closeInput();
+        _log.info("Sound input closed");
+    }
+    if (!_micAllowed || !wantInput)
         return;
     const AudioDeviceID in = defaultDevice(DEFAULT_INPUT);
     if (_input) {
@@ -414,7 +466,7 @@ OSStatus LineRadioMac::_onPlay(void* o, AudioUnitRenderActionFlags* flags, const
 
     const unsigned enough = max(PLAY_START, (unsigned)frames + BLOCK_SIZE_48K);
     unsigned waiting = l._toPlay.available();
-    if (waiting > max(PLAY_MOST, enough * 2)) {
+    if (!l._keepStart && waiting > max(PLAY_MOST, enough * 2)) {
         l._toPlay.skip(waiting - enough);
         waiting = enough;
     }
@@ -431,7 +483,7 @@ OSStatus LineRadioMac::_onPlay(void* o, AudioUnitRenderActionFlags* flags, const
             int16_t some[256];
             const unsigned n = min({ (unsigned)(frames - done), 256u, l._toPlay.available() });
             if (n == 0) {
-                l._playing = false;
+                l._playing = l._keepStart = false;
                 break;
             }
             l._toPlay.read(some, n);

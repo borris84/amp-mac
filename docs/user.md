@@ -70,8 +70,9 @@ After that it opens like any other app.
 
 ### What macOS Asks
 
-* **The microphone:** it is your radio's receiver, so without it nobody can hear you. It is open 
-all the time that Ampersand runs (macOS shows that in the menu bar), but nothing is sent until you press PTT.
+* **The microphone:** it is your radio's receiver, so without it nobody can hear you. It is only 
+open while a node is connected or you press PTT, and for 5 seconds after that (macOS shows that in the menu bar), 
+and nothing is sent until you press PTT.
 * **Devices on your local network:** only for nodes on your own network.
 * **Incoming connections** (if the Mac's firewall is on): for nodes that call yours.
 
@@ -171,8 +172,13 @@ sample rate. If it has more than one channel, the first two are mixed; the other
 microphone on only one input of an audio interface you are 6 dB quieter than on a mono one: 
 turn its gain up.
 
+Both are only open while they are needed: while a node is connected, while you press PTT (DTMF commands
+and the parrot work without a connection), and for 5 seconds after that. The output is also opened for
+anything else that there is to hear. When nothing is connected, wait a moment after you press PTT 
+before you speak or send DTMF: the microphone has to be opened first.
+
 Bluetooth headsets go to a lower sound quality while their microphone is in use, which is 
-all the time that Ampersand runs. A different microphone in System Settings avoids that.
+all the time that a node is connected. A different microphone in System Settings avoids that.
 
 ### CODEC Priority
 

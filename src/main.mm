@@ -211,9 +211,9 @@ static void show(NSTextField* field, NSString* text) {
     NSString* mic = !_asked ? @"waiting for your permission" : 
         [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio] != AVAuthorizationStatusAuthorized ?
         @"not allowed, so nobody can hear you. Allow it in System Settings, Privacy & Security, Microphone" :
-        in.empty() ? @"none" : @(in.c_str());
+        !in.empty() ? @(in.c_str()) : soundInputWanted() ? @"none" : @"off until a node is connected or you press PTT";
     show(_sound, [NSString stringWithFormat:@"Microphone: %@.\nSpeaker: %@.", mic, 
-        out.empty() ? @"none" : @(out.c_str())]);
+        !out.empty() ? @(out.c_str()) : soundOutputWanted() ? @"none" : @"off until there is something to hear"]);
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification*)n {

@@ -22,6 +22,7 @@
 #include <dispatch/dispatch.h>
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -38,6 +39,10 @@ namespace kc1fsz {
  * CoreAudio takes and gives audio on its own real-time threads. Two rings of samples 
  * are all that those share with the main thread. The devices are opened and closed on 
  * a queue of their own, since that can take a while.
+ *
+ * They are only open while they are needed: both of them while a node is connected or 
+ * the PTT is pressed (DTMF commands and the parrot work without a connection), the 
+ * output also while something is played, and for a few seconds after that.
  */
 class LineRadioMac : public LineRadio {
 public:
@@ -53,6 +58,13 @@ public:
 
     /** The microphone isn't touched until the user has allowed it (any thread) */
     void setMicrophoneAllowed();
+
+    /** Tells whether any node is connected (called on the main thread) */
+    void setConnectedCheck(std::function<bool()> f) { _connected = f; }
+
+    /** Whether the devices are needed now: if not, they are closed (any thread) */
+    bool isInputWanted() const { return _inputWanted.load(); }
+    bool isOutputWanted() const { return _outputWanted.load(); }
 
     /** The names of the devices in use, or empty (any thread) */
     std::string getInputName();
@@ -76,6 +88,9 @@ private:
         AudioStreamPacketDescription**, void* o);
     static OSStatus _onDeviceChange(AudioObjectID, UInt32, const AudioObjectPropertyAddress*, void* o);
 
+    /** Decides whether the devices are needed (main thread) */
+    void _updateWanted();
+
     // All of these on _queue
     void _check();
     bool _openInput(AudioDeviceID device);
@@ -86,6 +101,13 @@ private:
     void _closeOutput();
     /** Logs a problem once, until it is another one */
     void _problem(std::string& last, const std::string& now);
+
+    // Main thread
+    std::function<bool()> _connected;
+    uint32_t _inputNeededMs = 0, _outputNeededMs = 0, _playedMs = 0;
+    bool _played = false;
+    // Set on the main thread
+    std::atomic<bool> _inputWanted { false }, _outputWanted { false };
 
     dispatch_queue_t _queue;
     dispatch_source_t _timer;
@@ -105,6 +127,8 @@ private:
     AudioDeviceID _outputDevice = kAudioObjectUnknown;
     uint32_t _outputCallsSeen = 0;
     unsigned _outputStalls = 0;
+    // The output is closed because it wasn't needed (not because of a problem)
+    bool _outputIdle = true;
     std::atomic<uint32_t> _outputCalls { 0 };
 
     std::mutex _nameLock;
@@ -121,6 +145,8 @@ private:
     // Only for the playing thread while the output is open
     bool _playing = false;
     unsigned _playWaited = 0;
+    // What came while the output was being opened is played, however much it is
+    bool _keepStart = false;
 
     // 48K mono, half a second each
     SampleRing<32768> _captured, _toPlay;
