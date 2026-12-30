@@ -76,6 +76,7 @@ add_executable(amp-mac
   amp-core/src/WavArchive.cpp
   amp-core/src/SquelchTrim.cpp
   amp-core/src/NoiseReducer.cpp
+  amp-core/src/AudioProcessing.cpp
   amp-core/src/rnnoise/rnnoise-all.c
   amp-core/src/PlaybackQueue.cpp
   amp-core/src/AudioFile.cpp
@@ -170,6 +171,7 @@ amp_resource(amp-mac ${CMAKE_CURRENT_SOURCE_DIR}/amp-core/www/index.html _amp_co
 amp_resource(amp-mac ${CMAKE_CURRENT_SOURCE_DIR}/amp-core/www/config.html _amp_core_www_config_html)
 amp_resource(amp-mac ${CMAKE_CURRENT_SOURCE_DIR}/amp-core/www/main.css _amp_core_www_main_css)
 amp_resource(amp-mac ${CMAKE_CURRENT_SOURCE_DIR}/amp-core/www/log.html _amp_core_www_log_html)
+amp_resource(amp-mac ${CMAKE_CURRENT_SOURCE_DIR}/amp-core/www/audio-presets.json _amp_core_www_audio_presets_json)
 # The audio clips are already C arrays
 file(GLOB AMP_CLIPS ${CMAKE_CURRENT_SOURCE_DIR}/amp-core/clips/resource_amp_core_clips_*.c)
 target_sources(amp-mac PRIVATE ${AMP_CLIPS})
